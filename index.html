@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>單字闖關大挑戰</title>
+    
+    <!-- 引入 React 與 ReactDOM -->
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+    
+    <!-- 引入 Babel 用於在瀏覽器中編譯 JSX -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    
+    <!-- 引入 Tailwind CSS 進行排版與設計 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <style>
+        @keyframes pop-in {
+            0% { transform: scale(0.8); opacity: 0; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .animate-pop-in { animation: pop-in 0.3s cubic-bezier(0.34, 1.56, 0.64, 1) forwards; }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    </style>
+</head>
+<body class="bg-slate-200">
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useCallback } = React;
+
+        // --- 內建圖示組件 (取代原本需要安裝的 lucide-react) ---
+        const Icon = ({ children, className = "w-6 h-6", fill = "none" }) => (
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill={fill} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+                {children}
+            </svg>
+        );
+        const Volume2 = ({className, fill}) => <Icon className={className} fill={fill}><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path><path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path></Icon>;
+        const CheckCircle2 = ({className}) => <Icon className={className}><circle cx="12" cy="12" r="10"></circle><path d="m9 12 2 2 4-4"></path></Icon>;
+        const XCircle = ({className}) => <Icon className={className}><circle cx="12" cy="12" r="10"></circle><path d="m15 9-6 6"></path><path d="m9 9 6 6"></path></Icon>;
+        const RefreshCw = ({className}) => <Icon className={className}><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path><path d="M3 3v5h5"></path></Icon>;
+        const Play = ({className, fill}) => <Icon className={className} fill={fill}><polygon points="6 3 20 12 6 21 6 3"></polygon></Icon>;
+        const Trophy = ({className}) => <Icon className={className}><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"></path><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"></path><path d="M4 22h16"></path><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"></path><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"></path><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"></path></Icon>;
+        const ArrowLeft = ({className}) => <Icon className={className}><path d="m12 19-7-7 7-7"></path><path d="M19 12H5"></path></Icon>;
+        const Home = ({className}) => <Icon className={className}><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><polyline points="9 22 9 12 15 12 15 22"></polyline></Icon>;
+        const Star = ({className}) => <Icon className={className}><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></Icon>;
+        const ChevronRight = ({className}) => <Icon className={className}><path d="m9 18 6-6-6-6"></path></Icon>;
+
+        // --- 遊戲資料 ---
+        const vocabularyData = [
+            { id: 1, word: "enjoy", ch: "享受", pos: "v", sentence: ["I", "enjoy", "my", "school", "life", "."], alternatives: [] },
+            { id: 2, word: "then", ch: "那麼; 然後; 當時", pos: "adv", sentence: ["John,", "get", "a", "papaya", ".", "Then", "make", "some", "papaya", "milk", "."], alternatives: [] },
+            { id: 3, word: "ticket", ch: "票; 券", pos: "n", sentence: ["I", "have", "two", "tickets", "for", "the", "baseball", "game", "."], alternatives: [] },
+            { id: 4, word: "together", ch: "一起", pos: "adv", sentence: ["My", "sister", "and", "I", "go", "to", "school", "together", "every", "day", "."], alternatives: [["I", "and", "my", "sister", "go", "to", "school", "together", "every", "day", "."]] },
+            { id: 5, word: "how much", ch: "多少錢", pos: "phr", sentence: ["How", "much", "are", "these", "shelves", "?"], alternatives: [] },
+            { id: 6, word: "hundred", ch: "百", pos: "n", sentence: ["There", "are", "one", "hundred", "photos", "inside", "the", "box", "."], alternatives: [] },
+            { id: 7, word: "dollar", ch: "元", pos: "n", sentence: ["It", "is", "fifty", "dollars", "."], alternatives: [] },
+            { id: 8, word: "badminton", ch: "羽毛球", pos: "n", sentence: ["Paul", "and", "his", "sister", "are", "playing", "badminton", "in", "the", "park", "."], alternatives: [["His", "sister", "and", "Paul", "are", "playing", "badminton", "in", "the", "park", "."]] },
+            { id: 9, word: "tennis", ch: "網球", pos: "n", sentence: ["My", "dad", "is", "playing", "tennis", "with", "my", "mom", "."], alternatives: [["My", "mom", "is", "playing", "tennis", "with", "my", "dad", "."]] },
+            { id: 10, word: "ask", ch: "問; 要求", pos: "v", sentence: ["Let's", "ask", "Simon", "for", "help", "."], alternatives: [] }
+        ];
+
+        // --- 輔助函式 ---
+        const shuffleArray = (array) => {
+            const newArr = [...array];
+            for (let i = newArr.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [newArr[i], newArr[j]] = [newArr[j], newArr[i]];
+            }
+            return newArr;
+        };
+
+        const playAudio = (text) => {
+            if ('speechSynthesis' in window) {
+                window.speechSynthesis.cancel();
+                const utterance = new SpeechSynthesisUtterance(text);
+                utterance.lang = 'en-US';
+                utterance.rate = 0.85;
+                window.speechSynthesis.speak(utterance);
+            }
+        };
+
+        function App() {
+            const [gameState, setGameState] = useState('menu'); // menu, playing, result
+            const [currentLevel, setCurrentLevel] = useState(1);
+            const [currentWordIndex, setCurrentWordIndex] = useState(0);
+            const [score, setScore] = useState(0);
+            const [feedback, setFeedback] = useState(null);
+
+            // 關卡狀態
+            const [optionsL1, setOptionsL1] = useState([]);
+            const [poolLettersL2, setPoolLettersL2] = useState([]);
+            const [answerLettersL2, setAnswerLettersL2] = useState([]);
+            const [poolWordsL3, setPoolWordsL3] = useState([]);
+            const [answerWordsL3, setAnswerWordsL3] = useState([]);
+
+            const initLevelData = useCallback(() => {
+                const currentData = vocabularyData[currentWordIndex];
+                setFeedback(null);
+
+                if (currentLevel === 1) {
+                    const wrongWords = vocabularyData
+                        .filter(item => item.id !== currentData.id)
+                        .map(item => item.word);
+                    const shuffledWrongWords = shuffleArray(wrongWords).slice(0, 3);
+                    setOptionsL1(shuffleArray([currentData.word, ...shuffledWrongWords]));
+                } else if (currentLevel === 2) {
+                    const letters = currentData.word.split('').map((char, index) => ({ id: `pool-${index}`, char }));
+                    setPoolLettersL2(shuffleArray(letters));
+                    setAnswerLettersL2([]);
+                } else if (currentLevel === 3) {
+                    const words = currentData.sentence.map((word, index) => ({ id: `word-${index}`, word }));
+                    setPoolWordsL3(shuffleArray(words));
+                    setAnswerWordsL3([]);
+                }
+            }, [currentLevel, currentWordIndex]);
+
+            useEffect(() => {
+                if (gameState === 'playing') {
+                    initLevelData();
+                }
+            }, [gameState, currentLevel, currentWordIndex, initLevelData]);
+
+            const startLevel = (level) => {
+                setCurrentLevel(level);
+                setCurrentWordIndex(0);
+                setScore(0);
+                setGameState('playing');
+            };
+
+            const handleNextWord = () => {
+                if (currentWordIndex < vocabularyData.length - 1) {
+                    setCurrentWordIndex(prev => prev + 1);
+                } else {
+                    setGameState('result');
+                }
+            };
+
+            const showFeedbackOverlay = (isCorrect, correctText = "") => {
+                const newScore = isCorrect ? score + 10 : score;
+                if (isCorrect) setScore(newScore);
+                
+                setFeedback({ isCorrect, message: correctText, currentTotal: newScore });
+            };
+
+            const handleFeedbackClose = () => {
+                if (!feedback) return;
+                const wasCorrect = feedback.isCorrect;
+                setFeedback(null);
+                if (wasCorrect) {
+                    handleNextWord();
+                }
+            };
+
+            const handleL1Select = (selectedWord) => {
+                const correctWord = vocabularyData[currentWordIndex].word;
+                if (selectedWord === correctWord) showFeedbackOverlay(true);
+                else showFeedbackOverlay(false, `正確答案是: ${correctWord}`);
+            };
+
+            const handleL2PoolClick = (letterObj) => {
+                setPoolLettersL2(prev => prev.filter(item => item.id !== letterObj.id));
+                setAnswerLettersL2(prev => [...prev, letterObj]);
+            };
+
+            const handleL2AnswerClick = (letterObj) => {
+                setAnswerLettersL2(prev => prev.filter(item => item.id !== letterObj.id));
+                setPoolLettersL2(prev => [...prev, letterObj]);
+            };
+
+            const checkL2Answer = () => {
+                const correctWord = vocabularyData[currentWordIndex].word;
+                if (answerLettersL2.map(item => item.char).join('') === correctWord) showFeedbackOverlay(true);
+                else showFeedbackOverlay(false, "順序不太對喔，再檢查一下！");
+            };
+
+            const handleL3PoolClick = (wordObj) => {
+                setPoolWordsL3(prev => prev.filter(item => item.id !== wordObj.id));
+                setAnswerWordsL3(prev => [...prev, wordObj]);
+            };
+
+            const handleL3AnswerClick = (wordObj) => {
+                setAnswerWordsL3(prev => prev.filter(item => item.id !== wordObj.id));
+                setPoolWordsL3(prev => [...prev, wordObj]);
+            };
+
+            const checkL3Answer = () => {
+                const data = vocabularyData[currentWordIndex];
+                const correct = data.sentence;
+                const current = answerWordsL3.map(item => item.word);
+                
+                const isMainCorrect = current.length === correct.length && current.every((v, i) => v === correct[i]);
+                const isAltCorrect = data.alternatives.some(alt => 
+                    current.length === alt.length && current.every((v, i) => v === alt[i])
+                );
+
+                if (isMainCorrect || isAltCorrect) showFeedbackOverlay(true);
+                else showFeedbackOverlay(false, "句子結構不對，請檢查單字順序！");
+            };
+
+            const renderMenu = () => (
+                <div className="flex flex-col items-center justify-center h-full space-y-8 bg-gradient-to-br from-blue-50 to-indigo-100 p-6 rounded-3xl">
+                    <div className="text-center space-y-4">
+                        <div className="bg-white p-6 rounded-full shadow-xl inline-block animate-pulse">
+                            <Trophy className="w-20 h-20 text-yellow-500" />
+                        </div>
+                        <h1 className="text-5xl font-black text-blue-900 tracking-tight drop-shadow-sm">單字闖關大挑戰</h1>
+                        <p className="text-blue-600 font-bold text-lg tracking-widest uppercase">Vocabulary Challenge</p>
+                    </div>
+                    
+                    <div className="grid grid-cols-1 gap-5 w-full max-w-md">
+                        {[
+                            { id: 1, title: "第一關：認單字", desc: "看中文選英文 (附發音)", color: "bg-blue-600" },
+                            { id: 2, title: "第二關：拼拼樂", desc: "拼出正確的單字字母", color: "bg-emerald-600" },
+                            { id: 3, title: "第三關：造句王", desc: "重組完整的例句", color: "bg-violet-600" }
+                        ].map(btn => (
+                            <button
+                                key={btn.id}
+                                onClick={() => startLevel(btn.id)}
+                                className={`${btn.color} hover:brightness-110 text-white p-6 rounded-3xl shadow-xl transform transition hover:scale-105 active:scale-95 flex items-center justify-between group`}
+                            >
+                                <div className="text-left">
+                                    <div className="font-black text-2xl flex items-center gap-2">{btn.title}</div>
+                                    <div className="text-white/80 font-medium mt-1">{btn.desc}</div>
+                                </div>
+                                <Play className="fill-white w-8 h-8" />
+                            </button>
+                        ))}
+                    </div>
+                </div>
+            );
+
+            const renderResult = () => (
+                <div className="flex flex-col items-center justify-center h-full space-y-8 bg-white p-6 rounded-3xl overflow-y-auto">
+                    <div className="text-center">
+                        <div className="relative inline-block">
+                            <Trophy className="w-36 h-36 text-yellow-400" />
+                            <div className="absolute -top-4 -right-4 bg-red-500 text-white font-black px-4 py-2 rounded-full rotate-12 shadow-lg animate-bounce">
+                                GREAT!
+                            </div>
+                        </div>
+                        <h2 className="text-5xl font-black text-gray-800 mt-6 tracking-tight">關卡挑戰完成！</h2>
+                        <p className="text-slate-400 font-bold mt-2">恭喜你完成第 {currentLevel} 關的所有題目</p>
+                    </div>
+
+                    <div className="bg-blue-50 border-4 border-blue-100 p-8 rounded-[3rem] text-center w-full max-w-sm shadow-inner relative overflow-hidden">
+                        <div className="text-blue-500 font-black text-xl tracking-widest mb-2">🏆 最終總成績</div>
+                        <div className="text-8xl font-black text-blue-600 leading-none">{score}</div>
+                        <div className="text-slate-400 font-bold mt-3">滿分 100 分</div>
+                    </div>
+
+                    <div className="flex flex-col gap-3 w-full max-w-xs pt-4">
+                        {currentLevel < 3 && (
+                            <button 
+                                onClick={() => startLevel(currentLevel + 1)}
+                                className="bg-orange-500 hover:bg-orange-600 text-white font-black py-5 rounded-2xl shadow-xl flex items-center justify-center gap-2 transition transform hover:scale-105 active:scale-95 text-xl border-b-4 border-orange-700"
+                            >
+                                <ChevronRight className="w-7 h-7" /> 挑戰下一關卡
+                            </button>
+                        )}
+                        <button 
+                            onClick={() => startLevel(currentLevel)}
+                            className="bg-blue-600 hover:bg-blue-700 text-white font-black py-4 rounded-2xl shadow-lg flex items-center justify-center gap-2 transition text-lg"
+                        >
+                            <RefreshCw className="w-5 h-5" /> 重新挑戰本關
+                        </button>
+                        <button 
+                            onClick={() => setGameState('menu')}
+                            className="bg-slate-100 hover:bg-slate-200 text-slate-700 font-black py-4 rounded-2xl flex items-center justify-center gap-2 transition text-lg"
+                        >
+                            <Home className="w-5 h-5" /> 返回選單，繼續挑戰
+                        </button>
+                    </div>
+                </div>
+            );
+
+            return (
+                <div className="min-h-screen bg-slate-200 p-4 flex items-center justify-center font-sans">
+                    <div className="w-full max-w-4xl h-[800px] bg-white rounded-[3rem] shadow-[0_35px_60px_-15px_rgba(0,0,0,0.3)] overflow-hidden relative border-[12px] border-white flex flex-col">
+                        
+                        {/* Header */}
+                        {gameState === 'playing' && (
+                            <div className="bg-white border-b-2 border-slate-50 px-8 py-5 flex justify-between items-center z-10">
+                                <button 
+                                    onClick={() => setGameState('menu')}
+                                    className="bg-slate-100 text-slate-500 hover:text-slate-800 px-4 py-2 rounded-xl flex items-center gap-1 font-black transition"
+                                >
+                                    <ArrowLeft className="w-5 h-5" /> 離開
+                                </button>
+                                <div className="flex flex-col items-center">
+                                    <span className="text-sm font-black text-blue-500 uppercase tracking-widest">Level {currentLevel}</span>
+                                    <div className="flex gap-1.5 mt-2">
+                                        {Array.from({ length: 10 }).map((_, i) => (
+                                            <div key={i} className={`h-2.5 w-5 rounded-full transition-all duration-500 ${i < currentWordIndex ? 'bg-blue-500 w-8' : i === currentWordIndex ? 'bg-blue-200 animate-pulse' : 'bg-slate-100'}`} />
+                                        ))}
+                                    </div>
+                                </div>
+                                <div className="bg-yellow-100 border-2 border-yellow-200 text-yellow-700 px-5 py-2 rounded-2xl font-black text-xl flex items-center gap-2 shadow-sm">
+                                    <Trophy className="w-6 h-6 text-yellow-500" /> {score}
+                                </div>
+                            </div>
+                        )}
+
+                        {/* Content Area */}
+                        <div className="flex-1 p-8 overflow-y-auto flex flex-col items-center justify-center relative">
+                            {gameState === 'menu' && renderMenu()}
+                            {gameState === 'result' && renderResult()}
+                            
+                            {gameState === 'playing' && (
+                                <div className="w-full h-full flex flex-col justify-center">
+                                    {currentLevel === 1 && (
+                                        <div className="max-w-xl mx-auto space-y-10 w-full">
+                                            <div className="text-center space-y-3">
+                                                <span className="bg-blue-600 text-white text-xs font-black px-4 py-1.5 rounded-full uppercase tracking-widest">Question {currentWordIndex + 1}</span>
+                                                <h2 className="text-6xl font-black text-slate-800 tracking-tight">{vocabularyData[currentWordIndex].ch}</h2>
+                                                <p className="text-slate-400 font-bold text-xl italic">({vocabularyData[currentWordIndex].pos})</p>
+                                                <div className="pt-4">
+                                                    <button 
+                                                        onClick={() => playAudio(vocabularyData[currentWordIndex].word)}
+                                                        className="group flex items-center gap-3 bg-yellow-400 hover:bg-yellow-500 text-white font-black px-8 py-4 rounded-3xl shadow-lg transition transform hover:scale-105 active:scale-95 text-xl"
+                                                    >
+                                                        <Volume2 className="w-8 h-8 group-hover:animate-bounce" fill="white" /> 聽單字發音
+                                                    </button>
+                                                </div>
+                                            </div>
+                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                                                {optionsL1.map((opt, i) => (
+                                                    <button key={i} onClick={() => handleL1Select(opt)} className="bg-white border-4 border-slate-100 hover:border-blue-500 hover:bg-blue-50 p-8 rounded-[2rem] text-3xl font-black text-slate-700 transition transform hover:-translate-y-2 hover:shadow-xl active:scale-95">
+                                                        {opt}
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    {currentLevel === 2 && (
+                                        <div className="max-w-3xl mx-auto space-y-10 w-full flex flex-col items-center">
+                                            <div className="text-center space-y-2">
+                                                <h2 className="text-5xl font-black text-slate-800">{vocabularyData[currentWordIndex].ch}</h2>
+                                                <p className="text-slate-400 font-bold text-lg">請拼出正確單字 (點擊字母重組)</p>
+                                            </div>
+                                            <div className="w-full bg-emerald-50 border-4 border-emerald-100 border-dashed rounded-[3rem] p-10 min-h-[160px] flex flex-nowrap gap-2 justify-center items-center overflow-x-auto no-scrollbar shadow-inner">
+                                                {answerLettersL2.length === 0 && <p className="text-emerald-300 font-black text-2xl tracking-widest uppercase">拼圖區域</p>}
+                                                {answerLettersL2.map((item) => (
+                                                    <button key={item.id} onClick={() => handleL2AnswerClick(item)} className="flex-shrink-0 w-16 h-16 bg-emerald-600 text-white text-4xl font-black rounded-2xl shadow-lg flex items-center justify-center transition-all hover:bg-emerald-700">
+                                                        {item.char}
+                                                    </button>
+                                                ))}
+                                            </div>
+                                            <div className="flex flex-wrap gap-3 justify-center max-w-xl">
+                                                {poolLettersL2.map((item) => (
+                                                    <button key={item.id} onClick={() => handleL2PoolClick(item)} className="w-16 h-16 bg-white border-4 border-slate-100 text-slate-300 text-4xl font-black rounded-2xl shadow-md hover:border-emerald-400 hover:text-emerald-600 transition transform hover:scale-110 flex items-center justify-center">
+                                                        {item.char}
+                                                    </button>
+                                                ))}
+                                            </div>
+                                            <div className="pt-6">
+                                                <button onClick={checkL2Answer} disabled={poolLettersL2.length > 0} className={`px-16 py-5 rounded-[2rem] font-black text-2xl text-white shadow-2xl transition-all ${poolLettersL2.length > 0 ? 'bg-slate-200 cursor-not-allowed' : 'bg-emerald-600 hover:bg-emerald-700 hover:scale-105 active:scale-95'}`}>
+                                                    送出檢查
+                                                </button>
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    {currentLevel === 3 && (
+                                        <div className="max-w-4xl mx-auto space-y-8 w-full flex flex-col items-center">
+                                            <div className="text-center space-y-2">
+                                                <div className="inline-block bg-violet-600 text-white font-black px-6 py-2 rounded-full text-sm uppercase tracking-widest mb-2">Sentence Master</div>
+                                                <h2 className="text-3xl font-black text-slate-800 leading-tight px-10">請重組出正確的英文例句</h2>
+                                            </div>
+                                            <div className="w-full bg-violet-50 border-4 border-violet-100 border-dashed rounded-[3rem] p-10 min-h-[180px] flex flex-wrap gap-4 content-center justify-center shadow-inner">
+                                                {answerWordsL3.length === 0 && <p className="text-violet-300 font-black text-2xl tracking-widest">請將單字放入此處</p>}
+                                                {answerWordsL3.map((item) => (
+                                                    <button key={item.id} onClick={() => handleL3AnswerClick(item)} className="px-6 py-3 bg-violet-600 text-white text-2xl font-bold rounded-2xl shadow-xl hover:bg-violet-700 transition-all">
+                                                        {item.word}
+                                                    </button>
+                                                ))}
+                                            </div>
+                                            <div className="flex flex-wrap gap-3 justify-center p-6 bg-white rounded-3xl border-2 border-slate-50 shadow-sm max-w-3xl">
+                                                {poolWordsL3.map((item) => (
+                                                    <button key={item.id} onClick={() => handleL3PoolClick(item)} className="px-6 py-3 bg-slate-50 border-4 border-slate-100 text-slate-600 text-2xl font-bold rounded-2xl shadow-sm hover:border-violet-400 hover:bg-violet-50 transition transform hover:scale-105 active:scale-95">
+                                                        {item.word}
+                                                    </button>
+                                                ))}
+                                            </div>
+                                            <div className="pt-4">
+                                                <button onClick={checkL3Answer} disabled={poolWordsL3.length > 0} className={`px-20 py-5 rounded-[2rem] font-black text-2xl text-white shadow-2xl transition-all ${poolWordsL3.length > 0 ? 'bg-slate-200' : 'bg-violet-600 hover:bg-violet-700 hover:scale-105 active:scale-95'}`}>
+                                                    檢查句子
+                                                </button>
+                                            </div>
+                                        </div>
+                                    )}
+                                </div>
+                            )}
+                        </div>
+
+                        {/* Feedback Overlay */}
+                        {feedback && (
+                            <div className="absolute inset-0 bg-slate-900/40 backdrop-blur-md flex items-center justify-center z-50 p-6">
+                                <div className={`p-10 rounded-[4rem] shadow-2xl flex flex-col items-center transform animate-pop-in border-[12px] max-w-md w-full ${
+                                    feedback.isCorrect ? 'bg-white border-green-400' : 'bg-white border-red-400'
+                                }`}>
+                                    {feedback.isCorrect ? (
+                                        <>
+                                            <div className="bg-green-100 p-4 rounded-full mb-4">
+                                                <CheckCircle2 className="w-20 h-20 text-green-500" />
+                                            </div>
+                                            <h2 className="text-5xl font-black text-green-700 mb-2">BINGO!</h2>
+                                            <p className="text-xl text-slate-500 font-bold mb-4 italic">太棒了，答對了！</p>
+                                            <div className="bg-slate-50 w-full rounded-3xl p-6 text-center border-2 border-slate-100 shadow-inner mb-6">
+                                                <p className="text-slate-400 font-black text-sm uppercase tracking-widest mb-1">目前總成績</p>
+                                                <p className="text-6xl font-black text-blue-600">{feedback.currentTotal}</p>
+                                            </div>
+                                            <button
+                                                onClick={handleFeedbackClose}
+                                                className="bg-green-500 hover:bg-green-600 text-white font-black py-4 px-8 w-full rounded-2xl shadow-lg transition transform hover:scale-105 active:scale-95 text-xl flex items-center justify-center gap-2"
+                                            >
+                                                返回繼續挑戰 <ChevronRight className="w-6 h-6" />
+                                            </button>
+                                        </>
+                                    ) : (
+                                        <>
+                                            <div className="bg-red-100 p-4 rounded-full mb-4">
+                                                <XCircle className="w-20 h-20 text-red-500" />
+                                            </div>
+                                            <h2 className="text-5xl font-black text-red-700 mb-2">Oops!</h2>
+                                            <p className="text-red-500 font-black text-xl text-center leading-relaxed mb-4">{feedback.message}</p>
+                                            <div className="mb-8 text-slate-400 font-bold">再試一次，加油！</div>
+                                            <button
+                                                onClick={handleFeedbackClose}
+                                                className="bg-red-500 hover:bg-red-600 text-white font-black py-4 px-8 w-full rounded-2xl shadow-lg transition transform hover:scale-105 active:scale-95 text-xl flex items-center justify-center gap-2"
+                                            >
+                                                返回繼續挑戰 <RefreshCw className="w-6 h-6" />
+                                            </button>
+                                        </>
+                                    )}
+                                </div>
+                            </div>
+                        )}
+                    </div>
+                </div>
+            );
+        }
+
+        // 初始化 React 應用程式
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
